@@ -11,30 +11,58 @@ from rclpy.signals import SignalHandlerOptions
 class ClickControlNode(Node):
     def __init__(self):
         super().__init__('click_control_node')
-        self.width = 640
-        self.height = 480
+
+        self.declare_parameter('cmd_vel_topic', '/cmd_vel')
+        self.declare_parameter('linear_speed', 0.2)
+        self.declare_parameter('deadzone_px', 45)
+        self.declare_parameter('window_width', 640)
+        self.declare_parameter('window_height', 480)
+        self.declare_parameter('publish_rate_hz', 10.0)
+
+        self.cmd_vel_topic = (
+            self.get_parameter('cmd_vel_topic').get_parameter_value().string_value
+        )
+        self.linear_speed = abs(
+            float(self.get_parameter('linear_speed').get_parameter_value().double_value)
+        )
+        self.width = max(
+            320,
+            int(self.get_parameter('window_width').get_parameter_value().integer_value),
+        )
+        self.height = max(
+            240,
+            int(self.get_parameter('window_height').get_parameter_value().integer_value),
+        )
         self.center_y = self.height // 2
-        self.deadzone_px = 45
+        raw_deadzone = int(
+            self.get_parameter('deadzone_px').get_parameter_value().integer_value
+        )
+        self.deadzone_px = max(10, min(raw_deadzone, self.center_y - 50))
+        self.publish_rate_hz = max(
+            1.0,
+            float(self.get_parameter('publish_rate_hz').get_parameter_value().double_value),
+        )
+
         self.stop_top = self.center_y - self.deadzone_px
         self.stop_bottom = self.center_y + self.deadzone_px
 
         self.window_name = 'FOSSBot Click Control'
         self.last_click = None
         self.active_state = 'STOP'
-        self.linear_speed = 0.2
         self.current_linear_x = 0.0
         self.should_quit = False
         self.frame_count = 0
 
-        self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
-        self.timer = self.create_timer(0.1, self.publish_cmd_vel)
+        self.cmd_vel_pub = self.create_publisher(Twist, self.cmd_vel_topic, 10)
+        self.timer = self.create_timer(1.0 / self.publish_rate_hz, self.publish_cmd_vel)
 
         cv2.namedWindow(self.window_name, cv2.WINDOW_AUTOSIZE)
         cv2.setMouseCallback(self.window_name, self.on_mouse)
 
         self.get_logger().info(
-            'Click Control GUI ready (FORWARD / STOP / BACKWARD). '
-            'Press SPACE to stop, "q" or ESC to exit safely.'
+            f'Click Control GUI ready | topic={self.cmd_vel_topic} '
+            f'speed={self.linear_speed:.2f} m/s deadzone={self.deadzone_px}px '
+            f'window={self.width}x{self.height} rate={self.publish_rate_hz:.1f}Hz'
         )
 
     def publish_cmd_vel(self):
@@ -78,9 +106,9 @@ class ClickControlNode(Node):
             f'(linear.x={self.current_linear_x:.2f} m/s)'
         )
 
-    def draw_centered_text(self, canvas, text, center_y, scale=0.9, color=(240, 240, 240), thickness=2):
+    def draw_centered_text(self, canvas, text, center_y, scale=0.85, color=(240, 240, 240), thickness=2):
         (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)
-        x = (self.width - tw) // 2
+        x = max(8, (self.width - tw) // 2)
         y = center_y + th // 2
         cv2.putText(canvas, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, color, thickness, cv2.LINE_AA)
 
@@ -95,49 +123,59 @@ class ClickControlNode(Node):
         canvas[self.stop_top:self.stop_bottom, :] = stop_color
         canvas[self.stop_bottom:self.height, :] = bwd_color
 
-        # Boundary lines and center reference
+        # Linie podziału i linia środkowa
         cv2.line(canvas, (0, self.stop_top), (self.width, self.stop_top), (220, 220, 220), 2)
         cv2.line(canvas, (0, self.stop_bottom), (self.width, self.stop_bottom), (220, 220, 220), 2)
         cv2.line(canvas, (0, self.center_y), (self.width, self.center_y), (140, 140, 160), 1)
 
-        # Zone labels
+        # Etykiety stref
+        label_scale = 0.85 if self.width >= 520 else 0.6
         self.draw_centered_text(
-            canvas, f'FORWARD (+{self.linear_speed:.2f} m/s)', self.stop_top // 2
+            canvas,
+            f'FORWARD (+{self.linear_speed:.2f} m/s)',
+            self.stop_top // 2,
+            scale=label_scale,
         )
-        self.draw_centered_text(canvas, 'STOP (0.00 m/s)', self.center_y, scale=0.8)
+        self.draw_centered_text(
+            canvas,
+            'STOP (0.00 m/s)',
+            self.center_y,
+            scale=max(0.55, label_scale - 0.05),
+        )
         self.draw_centered_text(
             canvas,
             f'BACKWARD (-{self.linear_speed:.2f} m/s)',
             (self.stop_bottom + self.height) // 2,
+            scale=label_scale,
         )
 
-        # Status bar
+        # Górny pasek stanu
         cv2.rectangle(canvas, (0, 0), (self.width, 36), (25, 25, 25), -1)
         cv2.putText(
             canvas,
-            f'Active: {self.active_state} | linear.x: {self.current_linear_x:+.2f} m/s',
+            f'{self.active_state} | vx: {self.current_linear_x:+.2f} m/s | {self.cmd_vel_topic}',
             (14, 24),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.58,
+            0.52,
             (120, 255, 170) if self.active_state != 'STOP' else (220, 220, 220),
             1,
             cv2.LINE_AA,
         )
 
-        # Bottom hint bar
+        # Dolny pasek podpowiedzi
         cv2.rectangle(canvas, (0, self.height - 32), (self.width, self.height), (25, 25, 25), -1)
         cv2.putText(
             canvas,
             'Click zone to move | SPACE: stop | q / ESC / X: safe exit',
             (14, self.height - 10),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.48,
+            0.46,
             (190, 190, 190),
             1,
             cv2.LINE_AA,
         )
 
-        # Last click marker
+        # Marker ostatniego kliknięcia
         if self.last_click is not None:
             cx, cy = self.last_click
             cv2.circle(canvas, (cx, cy), 9, (0, 215, 255), 2)
