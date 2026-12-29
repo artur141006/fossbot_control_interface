@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>fossbot_control_interface</name>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
   <description>ROS 2 interface for controlling FOSSBot with clicks and gestures.</description>
   <maintainer email="arturprywatowski@wp.pl">artur141006</maintainer>
   <license>MIT</license>
