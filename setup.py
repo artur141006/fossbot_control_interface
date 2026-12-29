@@ -6,7 +6,7 @@ package_name = 'fossbot_control_interface'
 
 setup(
     name=package_name,
-    version='0.4.0',
+    version='0.5.0',
     packages=find_packages(exclude=['test']),
     data_files=[
         ('share/ament_index/resource_index/packages',
@@ -26,6 +26,7 @@ setup(
     entry_points={
         'console_scripts': [
             'click_control_node = fossbot_control_interface.click_control_node:main',
+            'dashboard_node = fossbot_control_interface.dashboard_node:main',
         ],
     },
 )
