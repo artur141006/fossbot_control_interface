@@ -1,4 +1,5 @@
 import cv2
+from geometry_msgs.msg import Twist
 import numpy as np
 import rclpy
 from rclpy.node import Node
@@ -13,15 +14,25 @@ class ClickControlNode(Node):
         self.window_name = 'FOSSBot Click Control'
         self.last_click = None
         self.last_zone = 'Waiting for click...'
+        self.linear_speed = 0.2
+        self.current_linear_x = 0.0
         self.should_quit = False
+
+        self.cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.timer = self.create_timer(0.1, self.publish_cmd_vel)
 
         cv2.namedWindow(self.window_name, cv2.WINDOW_AUTOSIZE)
         cv2.setMouseCallback(self.window_name, self.on_mouse)
 
         self.get_logger().info(
-            'Click Control GUI started (logging only). '
+            'Click Control GUI started (publishing to /cmd_vel). '
             'Press "q" or ESC in the window to exit.'
         )
+
+    def publish_cmd_vel(self):
+        msg = Twist()
+        msg.linear.x = float(self.current_linear_x)
+        self.cmd_vel_pub.publish(msg)
 
     def on_mouse(self, event, x, y, flags, param):
         if event != cv2.EVENT_LBUTTONDOWN:
@@ -29,13 +40,20 @@ class ClickControlNode(Node):
 
         self.last_click = (x, y)
         if y < self.center_y:
+            self.current_linear_x = self.linear_speed
             self.last_zone = 'ABOVE center (FORWARD)'
         elif y > self.center_y:
+            self.current_linear_x = -self.linear_speed
             self.last_zone = 'BELOW center (BACKWARD)'
         else:
+            self.current_linear_x = 0.0
             self.last_zone = 'EXACT CENTER'
 
-        self.get_logger().info(f'Click at ({x}, {y}) -> {self.last_zone}')
+        self.publish_cmd_vel()
+        self.get_logger().info(
+            f'Click at ({x}, {y}) -> {self.last_zone} '
+            f'(linear.x={self.current_linear_x:.2f} m/s)'
+        )
 
     def update_window(self):
         canvas = np.full((self.height, self.width, 3), 40, dtype=np.uint8)
@@ -54,6 +72,16 @@ class ClickControlNode(Node):
             cv2.FONT_HERSHEY_SIMPLEX,
             0.65,
             (255, 255, 255),
+            1,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            canvas,
+            f'linear.x: {self.current_linear_x:.2f} m/s',
+            (16, 62),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.6,
+            (100, 255, 160),
             1,
             cv2.LINE_AA,
         )

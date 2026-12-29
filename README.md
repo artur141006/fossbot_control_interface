@@ -2,9 +2,9 @@
 
 Projekt końcowy z przedmiotu Wstęp do Robotyki (ROS 2 Jazzy + FOSSBotEduSim).
 
-## Aktualny stan (Commit 1)
+## Aktualny stan (Commit 2)
 - Szkielet pakietu `ament_python` (`fossbot_control_interface`).
-- Węzeł `click_control_node` otwierający okno GUI z linią środkową i logujący strefę kliknięcia (góra / dół).
+- Węzeł `click_control_node` otwierający okno GUI i publikujący komendy `geometry_msgs/msg/Twist` na temat `/cmd_vel` (kliknięcie powyżej środka: jazda do przodu, poniżej: do tyłu).
 
 ## Budowanie i uruchomienie (wewnątrz kontenera)
 
